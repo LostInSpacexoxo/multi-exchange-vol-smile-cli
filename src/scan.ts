@@ -1,3 +1,4 @@
+import { InputError } from "./errors.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { analyze, intervals, type Timeframe } from "./analytics.js";
 import { candles, market, venues, type Venue } from "./markets.js";
@@ -29,7 +30,7 @@ export async function scan(options: ScanOptions = {}) {
     !windows.length ||
     windows.some((w) => !Number.isInteger(w) || w < 2 || w > limit - 3)
   )
-    throw new Error("Invalid scan parameters");
+    throw new InputError("Invalid scan parameters");
   return (
     await Promise.all(
       selected.map(async (venue) => {
@@ -48,7 +49,7 @@ export async function scan(options: ScanOptions = {}) {
               });
             } catch (error) {
               const reason =
-                error instanceof Error &&
+                error instanceof InputError &&
                 error.message.startsWith(
                   "Insufficient contiguous closed candles ",
                 )

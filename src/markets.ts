@@ -1,3 +1,4 @@
+import { InputError } from "./errors.js";
 import { RestClient as Gate } from "gateio-api";
 import { SpotClient as Kucoin } from "kucoin-api";
 import { CBAdvancedTradeClient as Coinbase } from "coinbase-api";
@@ -26,17 +27,17 @@ export type Venue = (typeof venues)[number];
 export const network = { timeout: 15000 };
 
 export function market(venue: Venue, input: string) {
-  if (!venues.includes(venue)) throw new Error("Invalid venue");
+  if (!venues.includes(venue)) throw new InputError("Invalid venue");
   const match = /^([A-Z0-9]{1,14}?)(?:[-/_]?(USDT|USDC|USD))?$/.exec(
     input.toUpperCase(),
   );
-  if (!match) throw new Error("Invalid symbol");
+  if (!match) throw new InputError("Invalid symbol");
   const base = match[1] === "XBT" ? "BTC" : match[1];
   const quote =
     match[2] ??
     (["coinbase", "kraken", "hyperliquid"].includes(venue) ? "USD" : "USDT");
   if (base === quote || (venue === "hyperliquid" && quote !== "USD"))
-    throw new Error("Unsupported pair");
+    throw new InputError("Unsupported pair");
   let symbol = base + quote;
   let multiplier = 1;
   switch (venue) {
@@ -71,7 +72,7 @@ export interface Rules {
 }
 function increment(d?: number | string) {
   if (d == null || !Number.isInteger(+d) || +d < 0 || +d > 20)
-    throw new Error("Missing precision");
+    throw new InputError("Missing precision");
   return (10 ** -Number(d)).toFixed(Number(d));
 }
 
@@ -112,7 +113,7 @@ export async function rules({ venue, symbol }: Market): Promise<Rules> {
       const p = (
         await new Hyperliquid({}, network).getPerpMetadata()
       ).universe.find((x) => x.name === symbol && !x.isDelisted);
-      if (!p) throw new Error("Unknown perpetual");
+      if (!p) throw new InputError("Unknown perpetual");
       return {
         tick: increment(6 - p.szDecimals),
         lot: increment(p.szDecimals),
@@ -149,7 +150,7 @@ export async function rules({ venue, symbol }: Market): Promise<Rules> {
       const min = filters.find(
         (x) => x.filterType === "NOTIONAL" || x.filterType === "MIN_NOTIONAL",
       );
-      if (!price || !lot) throw new Error("Missing filters");
+      if (!price || !lot) throw new InputError("Missing filters");
       return {
         tick: String(price.tickSize),
         lot: String(lot.stepSize),
@@ -240,7 +241,7 @@ export async function candles(
     limit > 300 ||
     !Object.hasOwn(intervals, tf)
   )
-    throw new Error("Invalid timeframe or limit");
+    throw new InputError("Invalid timeframe or limit");
   const startTime = now - limit * intervals[tf];
   const startAt = Math.floor(startTime / 1000);
   const endAt = Math.floor(now / 1000);
@@ -309,7 +310,7 @@ export async function candles(
           })
         ).result,
       ).find(Array.isArray);
-      if (!rows) throw new Error("No candles");
+      if (!rows) throw new InputError("No candles");
       return rows.map(([t, o, h, l, c, , v]) => bar(t * 1000, o, h, l, c, v));
     }
     case "htx":

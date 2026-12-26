@@ -1,3 +1,4 @@
+import { InputError } from "./errors.js";
 export const intervals = {
   "5m": 300000,
   "15m": 900000,
@@ -78,7 +79,7 @@ export function estimate(input: Candle[], timeframe: Timeframe) {
     candles.length !== input.length ||
     issues.invalid
   )
-    throw new Error("Need at least three valid contiguous candles");
+    throw new InputError("Need at least three valid contiguous candles");
   const bars = candles.slice(1);
   const n = bars.length;
   const returns = bars.map((b, i) => Math.log(b.close / candles[i].close));
@@ -132,9 +133,9 @@ export function analyze(
   const sorted = [...new Set(windows)].sort((a, b) => a - b);
   const n = sorted[0];
   if (!n || sorted.some((w) => !Number.isInteger(w) || w < 2))
-    throw new Error("Invalid windows");
+    throw new InputError("Invalid windows");
   if (candles.length <= sorted[sorted.length - 1] || candles.length < n + 2)
-    throw new Error(
+    throw new InputError(
       "Insufficient contiguous closed candles " + JSON.stringify(issues),
     );
   const term = sorted.map((w) => estimate(candles.slice(-w - 1), timeframe));
