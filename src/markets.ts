@@ -26,11 +26,10 @@ export const venues = [
 export type Venue = (typeof venues)[number];
 export const network = { timeout: 15000 };
 
+export const symbolPattern = /^([A-Z0-9]{1,14}?)(?:[-/_]?(USDT|USDC|USD))?$/i;
 export function market(venue: Venue, input: string) {
   if (!venues.includes(venue)) throw new InputError("Invalid venue");
-  const match = /^([A-Z0-9]{1,14}?)(?:[-/_]?(USDT|USDC|USD))?$/.exec(
-    input.toUpperCase(),
-  );
+  const match = symbolPattern.exec(input.toUpperCase());
   if (!match) throw new InputError("Invalid symbol");
   const base = match[1] === "XBT" ? "BTC" : match[1];
   const quote =

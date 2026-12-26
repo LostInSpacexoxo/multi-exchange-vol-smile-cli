@@ -21,6 +21,8 @@ export function cleanCandles(
   timeframe: Timeframe,
   now = Date.now(),
 ) {
+  if (!Object.hasOwn(intervals, timeframe) || Number.isNaN(now))
+    throw new InputError("Invalid timeframe or time");
   const step = intervals[timeframe];
   const issues = {
     invalid: 0,
@@ -119,7 +121,9 @@ export function estimate(input: Candle[], timeframe: Timeframe) {
   };
 }
 
-export function regime(p: number) {
+export function regime(p: number): "low" | "normal" | "high" | "extreme" {
+  if (!Number.isFinite(p) || p < 0 || p > 1)
+    throw new InputError("Invalid percentile");
   return p < 0.2 ? "low" : p < 0.8 ? "normal" : p < 0.95 ? "high" : "extreme";
 }
 

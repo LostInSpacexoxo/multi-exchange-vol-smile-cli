@@ -21,7 +21,7 @@
     "multi-exchange-vol-smile-cli": "dist/cli.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json",
     "build": "tsc",
     "prepare": "npm run build",
     "lint": "eslint src test scripts",

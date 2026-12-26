@@ -1,7 +1,13 @@
 import { InputError } from "./errors.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { analyze, intervals, type Timeframe } from "./analytics.js";
-import { candles, market, venues, type Venue } from "./markets.js";
+import {
+  candles,
+  market,
+  venues,
+  symbolPattern,
+  type Venue,
+} from "./markets.js";
 
 export interface ScanOptions {
   venues?: readonly Venue[];
@@ -22,6 +28,7 @@ export async function scan(options: ScanOptions = {}) {
     !selected.length ||
     selected.some((v) => !venues.includes(v)) ||
     !symbols.length ||
+    symbols.some((x) => !symbolPattern.test(x)) ||
     !timeframes.length ||
     timeframes.some((t) => !Object.hasOwn(intervals, t)) ||
     !Number.isInteger(limit) ||
@@ -49,10 +56,7 @@ export async function scan(options: ScanOptions = {}) {
               });
             } catch (error) {
               const reason =
-                error instanceof InputError &&
-                error.message.startsWith(
-                  "Insufficient contiguous closed candles ",
-                )
+                error instanceof InputError
                   ? error.message
                   : "Market unavailable or invalid response";
               rows.push({ venue, symbol: input, timeframe, error: reason });
