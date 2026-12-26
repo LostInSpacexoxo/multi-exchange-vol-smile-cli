@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import nock from "nock";
+import { randomUUID } from "node:crypto";
+import { homedir, tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import "./mock.js";
 import { run } from "../src/command.js";
 import { formatRows } from "../src/output.js";
@@ -43,7 +47,7 @@ test("help, invalid flags and live Hyperliquid disclosure before errors", async 
     assert.equal(result.status, 1);
   }
 });
-test("real CLI formatting on deterministic scan and dry-run plan fixtures", async (t) => {
+function fixtures(t: test.TestContext, scans = 0) {
   const hour = 3600000;
   const now = 1700002800000;
   t.mock.method(Date, "now", () => now);
@@ -57,7 +61,7 @@ test("real CLI formatting on deterministic scan and dry-run plan fixtures", asyn
   ]);
   nock(/binance/)
     .get(/klines/)
-    .twice()
+    .times(1 + scans)
     .reply(200, rows);
   nock(/binance/)
     .get(/exchangeInfo/)
@@ -71,6 +75,23 @@ test("real CLI formatting on deterministic scan and dry-run plan fixtures", asyn
         },
       ],
     });
+}
+
+const planArgs = [
+  "plan",
+  "--venue",
+  "binance",
+  "--symbol",
+  "BTC",
+  "--side",
+  "buy",
+  "--equity",
+  "500",
+  "--target",
+  "0.2",
+];
+test("real CLI formatting on deterministic scan and dry-run plan fixtures", async (t) => {
+  fixtures(t, 1);
   const scan = await invoke(
     "scan",
     "--venues",
@@ -85,21 +106,55 @@ test("real CLI formatting on deterministic scan and dry-run plan fixtures", asyn
     JSON.parse(scan.out).map((p: { window: number }) => p.window),
     [10, 20],
   );
-  const result = await invoke(
-    "plan",
-    "--venue",
-    "binance",
-    "--symbol",
-    "BTC",
-    "--side",
-    "buy",
-    "--equity",
-    "500",
-    "--target",
-    "0.2",
-  );
+  const result = await invoke(...planArgs);
   assert.equal(result.status, 0);
   assert.match(result.out, /dry-run/);
   assert.ok(nock.isDone());
   if (process.env.SHOW_FIXTURE) console.log(result.out);
+});
+
+test("only explicit live intent submits and cancels via the SDK", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "vol-cli-"));
+  const original = new Map(
+    ["HOME", "USERPROFILE", "BINANCE_API_KEY", "BINANCE_API_SECRET"].map(
+      (name) => [name, process.env[name]],
+    ),
+  );
+  t.after(() => {
+    for (const [name, value] of original) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(dir, { recursive: true });
+    nock.cleanAll();
+  });
+  process.env.HOME = dir;
+  process.env.USERPROFILE = dir;
+  delete process.env.BINANCE_API_KEY;
+  delete process.env.BINANCE_API_SECRET;
+  assert.equal(homedir(), dir);
+  assert.match(
+    (await invoke(...planArgs, "--live")).err,
+    /Missing BINANCE_API_KEY/,
+  );
+  process.env.BINANCE_API_KEY = randomUUID();
+  process.env.BINANCE_API_SECRET = randomUUID();
+  fixtures(t);
+  nock(/binance/)
+    .post(/order/)
+    .reply(200, { orderId: 123 });
+  const result = await invoke(...planArgs, "--live", "--format", "json");
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.out)[0].orderId, "123");
+  assert.ok(!result.out.includes(process.env.BINANCE_API_KEY));
+  const cancel = ["cancel", "--venue", "binance", "--order-id", "123"];
+  assert.match((await invoke(...cancel)).out, /dry-run/);
+  nock(/binance/)
+    .delete(/order/)
+    .reply(200, { orderId: 123 })
+    .get(/order/)
+    .reply(200, { orderId: 123, status: "CANCELED" });
+  assert.match((await invoke(...cancel, "--live")).out, /closed/);
+  assert.equal((await invoke(...cancel, "--live")).status, 1);
+  assert.ok(nock.isDone());
 });
