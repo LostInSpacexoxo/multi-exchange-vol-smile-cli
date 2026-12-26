@@ -1,16 +1,11 @@
 # multi-exchange-vol-smile-cli
 
 ```sh
-npm install multi-exchange-vol-smile-cli
+npm install github:LostInSpacexoxo/multi-exchange-vol-smile-cli
 npx multi-exchange-vol-smile-cli --help
 ```
 
-The registry commands apply once published. For a GitHub install of this version, use Node.js 20+ and Git.
-
-```sh
-npm install github:LostInSpacexoxo/multi-exchange-vol-smile-cli#codex/multi-exchange-vol-smile-cli
-npx multi-exchange-vol-smile-cli --help
-```
+Requires Node.js 20+ and Git.
 
 **Hyperliquid fee notice** — [@siebly/hyperliquid-api 1.2.0](https://www.npmjs.com/package/@siebly/hyperliquid-api/v/1.2.0) attempts to set referral code **SIEBLY** in the background on the first order, cancellation or modification per client. Existing referrals or failure do not block trading. On orders it checks builder approval. **With a main wallet, missing or insufficient approval can trigger a background signature for persistent 0.1% builder-fee approval** for `0x72f1ad41b790228c4bc4c08eb1e007bf6e4448c2`. Approval lasts until changed or revoked. API and agent wallets cannot grant it. The SDK includes the 0.1% builder fee only after confirming approval. An unverified check can warn and let the order proceed without the builder. The CLI repeats a notice on stderr for live Hyperliquid operations. Public scans and previews use no wallet.
 
