@@ -13,10 +13,11 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { Decimal } from "decimal.js";
-const Exact = Decimal.clone({ precision: 80 });
 import { caps, type Plan } from "./plan.js";
 import { market, venues, type Venue } from "./markets.js";
 import { signed } from "./orders.js";
+
+const Exact = Decimal.clone({ precision: 80 });
 
 interface RecordEntry {
   venue: Venue;
@@ -80,7 +81,14 @@ export function execution(
     async place(p: Plan, live = false) {
       if (live !== true) return { mode: "dry-run", ...p };
       const amount = new Exact(p.price).mul(p.size);
-      if (!amount.eq(p.notional) || amount.lte(0) || amount.gt(caps.perOrder))
+      if (
+        !amount.isFinite() ||
+        !(+p.price > 0) ||
+        !(+p.size > 0) ||
+        !amount.eq(p.notional) ||
+        amount.lte(0) ||
+        amount.gt(caps.perOrder)
+      )
         throw new InputError("Invalid order or per-order cap exceeded");
       const broker = signed(p, env);
       return locked(async (entries, save) => {

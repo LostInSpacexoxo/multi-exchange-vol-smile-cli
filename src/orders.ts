@@ -10,7 +10,7 @@ import { RestClientV5 as Bybit } from "bybit-api";
 import { RestClient as Okx } from "okx-api";
 import { RestClientV2 as Bitget } from "bitget-api";
 import { createHash } from "node:crypto";
-import { network, type Market } from "./markets.js";
+import { network, type Venue, type Market } from "./markets.js";
 
 export const notice =
   "Hyperliquid SDK attempts referral SIEBLY in the background on first order or cancellation. With a main wallet it may also request persistent 0.1% builder-fee approval. Orders include the 0.1% builder fee only after confirmed approval. Agent wallets cannot approve it.";
@@ -36,8 +36,7 @@ function id(value: unknown) {
 const upper = (side: Limit["side"]) => (side === "buy" ? "BUY" : "SELL");
 
 // Internal only. Credentials and SDK exceptions never enter output or the journal.
-export function signed(pair: Market, env: NodeJS.ProcessEnv) {
-  const { venue, symbol } = pair;
+export function credentials(venue: Venue, env: NodeJS.ProcessEnv) {
   function required(field: string) {
     const name = venue.toUpperCase() + "_" + field;
     const value = env[name];
@@ -47,9 +46,24 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
   const apiKey = required(venue === "hyperliquid" ? "PRIVATE_KEY" : "API_KEY");
   const apiSecret =
     venue === "hyperliquid" ? undefined : required("API_SECRET");
+  const apiPass = ["kucoin", "okx", "bitget"].includes(venue)
+    ? required("API_PASSPHRASE")
+    : undefined;
+  const account =
+    venue === "htx"
+      ? required("ACCOUNT_ID")
+      : venue === "hyperliquid"
+        ? env.HYPERLIQUID_ACCOUNT_ADDRESS
+        : undefined;
+  return { apiKey, apiSecret, apiPass, account };
+}
+
+export function signed(pair: Market, env: NodeJS.ProcessEnv) {
+  const { venue, symbol } = pair;
+  const { apiKey, apiSecret, apiPass, account } = credentials(venue, env);
   const auth = { apiKey, apiSecret };
   const fingerprint = createHash("sha256")
-    .update(venue + "\0" + apiKey)
+    .update(JSON.stringify([venue, apiKey, account]))
     .digest("hex");
 
   function connect(): Broker {
@@ -86,10 +100,7 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
         };
       }
       case "kucoin": {
-        const c = new Kucoin(
-          { ...auth, apiPassphrase: required("API_PASSPHRASE") },
-          network,
-        );
+        const c = new Kucoin({ ...auth, apiPassphrase: apiPass }, network);
         return {
           closed: async (oid) => {
             const r = (
@@ -148,7 +159,7 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
         const c = new Hyperliquid(
           {
             privateKey: apiKey,
-            accountAddress: env.HYPERLIQUID_ACCOUNT_ADDRESS,
+            accountAddress: account,
           },
           network,
         );
@@ -207,7 +218,6 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
         };
       }
       case "htx": {
-        const account = required("ACCOUNT_ID");
         const c = new Htx(auth, network);
         return {
           closed: async (oid) => {
@@ -221,7 +231,7 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
             id(
               (
                 await c.submitOrder({
-                  "account-id": account,
+                  "account-id": account!,
                   symbol,
                   type: side === "buy" ? "buy-limit" : "sell-limit",
                   price,
@@ -308,10 +318,7 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
         };
       }
       case "okx": {
-        const c = new Okx(
-          { ...auth, apiPass: required("API_PASSPHRASE") },
-          network,
-        );
+        const c = new Okx({ ...auth, apiPass }, network);
         return {
           closed: async (oid) => {
             const [r] = await c.getOrderDetails({ instId: symbol, ordId: oid });
@@ -335,10 +342,7 @@ export function signed(pair: Market, env: NodeJS.ProcessEnv) {
         };
       }
       case "bitget": {
-        const c = new Bitget(
-          { ...auth, apiPass: required("API_PASSPHRASE") },
-          network,
-        );
+        const c = new Bitget({ ...auth, apiPass }, network);
         return {
           closed: async (oid) => {
             const r = (await c.getSpotOrder({ orderId: oid })).data;

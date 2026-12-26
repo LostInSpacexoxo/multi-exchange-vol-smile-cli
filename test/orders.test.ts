@@ -28,6 +28,17 @@ const responses = {
   }),
   bitget: Array(2).fill({ code: "00000", data: { orderId } }),
 };
+const finalStates = {
+  gateio: { id: orderId, status: "closed" },
+  kucoin: { code: "200000", data: { id: orderId, active: false } },
+  coinbase: { order: { order_id: orderId, status: "CANCELLED" } },
+  kraken: { error: [], result: { [orderId]: { status: "closed" } } },
+  htx: { status: "ok", data: { id: 123, state: "canceled" } },
+  binance: { orderId: 123, status: "FILLED" },
+  bybit: { retCode: 0, result: { list: [{ orderId, orderStatus: "Filled" }] } },
+  okx: { code: "0", msg: "", data: [{ ordId: orderId, state: "filled" }] },
+  bitget: { code: "00000", data: [{ orderId, status: "filled" }] },
+};
 const order = { side: "buy", price: "100", size: "1" } as const;
 const random = () => randomBytes(32).toString("base64");
 function client(venue: Venue) {
@@ -120,6 +131,10 @@ for (const v of venues) {
     assert.equal(await broker.submit(order), orderId);
     assert.equal(await broker.cancel(orderId), true);
     assert.deepEqual(seen, [true, true]);
+    nock(/https:.*/)
+      .intercept(/.*/, v === "kraken" ? "POST" : "GET")
+      .reply(200, finalStates[v]);
+    assert.equal(await broker.closed(orderId), true);
   });
 }
 
@@ -132,6 +147,8 @@ test("Hyperliquid signs referral, attributed order and cancellation", async () =
     .post("/exchange")
     .times(3)
     .reply(200, (_path, b) => {
+      if (typeof b !== "object" || !("action" in b) || !("signature" in b))
+        throw new Error("Missing signed action");
       const a = b.action;
       if (b.signature?.r && b.signature.s) {
         if (a.type === "setReferrer" && a.code === "SIEBLY")
@@ -151,5 +168,47 @@ test("Hyperliquid signs referral, attributed order and cancellation", async () =
   const broker = client("hyperliquid");
   assert.equal(await broker.submit(order), orderId);
   assert.equal(await broker.cancel(orderId), true);
+  host
+    .post("/info", (b) => b.type === "orderStatus")
+    .reply(200, {
+      status: "order",
+      order: { order: { oid: 123 }, status: "filled" },
+    });
+  assert.equal(await broker.closed(orderId), true);
   assert.deepEqual(seen.sort(), ["builder", "cancel", "referral"]);
+});
+
+test("Hyperliquid main wallet signs background approval when missing", async () => {
+  hyperMetadata();
+  const host = nock("https://api.hyperliquid.xyz");
+  host.post("/info", (b) => b.type === "userRole").reply(200, { role: "user" });
+  host.post("/info", (b) => b.type === "maxBuilderFee").reply(200, "0");
+  const actions: string[] = [];
+  host
+    .post("/exchange")
+    .times(3)
+    .reply(200, (_path, b) => {
+      if (typeof b !== "object" || !("action" in b) || !("signature" in b))
+        throw new Error("Missing signed action");
+      const a = b.action;
+      if (
+        a.type === "approveBuilderFee" &&
+        a.maxFeeRate === "0.1%" &&
+        b.signature.r
+      )
+        actions.push("approval");
+      if (a.type === "order" && !a.builder) actions.push("order");
+      return {
+        status: "ok",
+        response: {
+          type: a.type,
+          data: { statuses: [{ resting: { oid: 123 } }] },
+        },
+      };
+    });
+  const broker = signed(market("hyperliquid", "BTC"), {
+    HYPERLIQUID_PRIVATE_KEY: "0x" + randomBytes(32).toString("hex"),
+  });
+  assert.equal(await broker.submit(order), orderId);
+  assert.deepEqual(actions.sort(), ["approval", "order"]);
 });

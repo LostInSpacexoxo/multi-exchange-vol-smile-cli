@@ -124,7 +124,7 @@ export async function plan(options: PlanOptions) {
   const now = Date.now();
   const bars = await candles(pair, timeframe, Math.max(100, window + 3), now);
   const data = analyze(bars, timeframe, [window], now);
-  if (now - data.time > 2 * intervals[timeframe])
+  if (now - data.time >= 2 * intervals[timeframe])
     throw new InputError("Stale candles");
   const filters = await rules(pair);
   return template(
