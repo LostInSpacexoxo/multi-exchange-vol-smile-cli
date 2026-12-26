@@ -7,6 +7,7 @@ Ship a typed Node 20+ ESM library and CLI to scan public crypto candles, compare
 - Use each of the ten exchange SDKs directly for candles, instrument rules and signed operations. Prefer spot markets and use linear perpetuals for Hyperliquid. Normalize timestamps to milliseconds and quantities to base units.
 - Use only closed, validated, contiguous bars for estimates. Report data issues. Use continuous crypto calendar time and document all estimators.
 - Default to previews. Require explicit live intent, credentials, fixed exposure ceilings and a persistent local ownership journal for execution. Keep SDK attribution and disclose Hyperliquid fees.
+- Size from annual close volatility. Use two ATR for the stop and four for take-profit. Only the entry is executable. Reserve up to 1,000 per order and 2,500 total across five slots. Retain uncertain reservations until reconciled and confirm terminal status through each SDK.
 - Provide table, JSON and spreadsheet-safe CSV output. Ship built modules, declarations and an executable with npm.
 
 ## Acceptance criteria
